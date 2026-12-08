@@ -38,16 +38,18 @@ describe('Design batch content', () => {
     expect(takeaway).toHaveTextContent(`${total(datasets[1], 9, 19)} hours`);
   });
 
-  it('compares the same values as the panels with semantic headers and calendar-day caveat', () => {
+  it('compares the same values as the panels with semantic headers, personalized waking row, and calendar-day caveat', () => {
     const { container } = render(Page);
     const table = container.querySelector('.scenario-comparison table')!;
     expect(table.querySelectorAll('thead th[scope="col"]')).toHaveLength(4);
-    expect(table.querySelectorAll('tbody th[scope="row"]')).toHaveLength(3);
+    expect(table.querySelectorAll('tbody th[scope="row"]')).toHaveLength(4);
     const rows = table.querySelectorAll('tbody tr');
+    expect(rows[0].querySelector('th')).toHaveTextContent('Your waking sunlight (7 AM–11 PM)');
     datasets.forEach((data, i) => {
-      expect(rows[0].querySelectorAll('td')[i]).toHaveTextContent(String(data.filter(d => d.sunrise > 8.5).length));
-      expect(rows[1].querySelectorAll('td')[i]).toHaveTextContent(String(data.filter(d => d.sunset > 17).length));
-      expect(rows[2].querySelectorAll('td')[i]).toHaveTextContent(fmtTime(Math.max(...data.map(d => d.sunrise))));
+      expect(rows[0].querySelectorAll('td')[i]).toHaveTextContent(`${total(data, 7, 23)} hrs`);
+      expect(rows[1].querySelectorAll('td')[i]).toHaveTextContent(String(data.filter(d => d.sunrise > 8.5).length));
+      expect(rows[2].querySelectorAll('td')[i]).toHaveTextContent(String(data.filter(d => d.sunset > 17).length));
+      expect(rows[3].querySelectorAll('td')[i]).toHaveTextContent(fmtTime(Math.max(...data.map(d => d.sunrise))));
     });
     expect(container.querySelector('#comparison-note')).toHaveTextContent('not actual school days or commutes');
     expect(container.querySelector('.comparison-scroll')).toHaveAttribute('tabindex', '0');

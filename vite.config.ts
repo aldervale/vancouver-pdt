@@ -1,5 +1,4 @@
 import { sveltekit } from '@sveltejs/kit/vite';
-import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vitest/config';
 import { securityMiddleware } from './scripts/security-headers.mjs';
 
@@ -17,7 +16,6 @@ export default defineConfig({
         server.middlewares.use(securityMiddleware);
       }
     },
-    tailwindcss(),
     sveltekit()
   ],
   test: {

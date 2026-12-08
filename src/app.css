@@ -1,11 +1,11 @@
-@import 'tailwindcss';
-
 :root {
   --sky-dawn: #1a1a2e;
   --sky-day: #f0c654;
   --sky-dusk: #e76f51;
   --dark-bg: #0d1117;
   --card-bg: #161b22;
+  --border: #30363d;
+  --border-subtle: #21262d;
   --text-primary: #e6edf3;
   --text-muted: #8b949e;
   --accent-gold: #f0c654;
@@ -14,7 +14,9 @@
   --dark-hours: #21262d;
 }
 
-* {
+*,
+*::before,
+*::after {
   margin: 0;
   padding: 0;
   box-sizing: border-box;
@@ -23,7 +25,16 @@
 body {
   background: var(--dark-bg);
   color: var(--text-primary);
-  font-family: 'DM Sans', sans-serif;
+  font-family: 'DM Sans', system-ui, -apple-system, sans-serif;
   min-height: 100vh;
   overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--accent-gold);
+  outline-offset: 3px;
 }

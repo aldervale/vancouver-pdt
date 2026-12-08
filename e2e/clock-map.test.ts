@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 
-const artifacts = '/opt/cursor/artifacts';
+const artifacts = process.env.CLOCK_MAP_ARTIFACTS || 'test-results/clock-map';
 
 test.beforeAll(() => {
   fs.mkdirSync(artifacts, { recursive: true });

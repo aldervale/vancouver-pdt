@@ -117,6 +117,13 @@ describe('formatHour', () => {
   it('handles 26 as 2 AM', () => {
     expect(formatHour(26)).toBe('2 AM');
   });
+
+  it('formats half-hour increments cleanly', () => {
+    expect(formatHour(6.5)).toBe('6:30 AM');
+    expect(formatHour(12.5)).toBe('12:30 PM');
+    expect(formatHour(23.5)).toBe('11:30 PM');
+    expect(formatHour(24.5)).toBe('12:30 AM');
+  });
 });
 
 // ── decimalToTime ───────────────────────────────────────────────────────
@@ -132,6 +139,10 @@ describe('decimalToTime', () => {
 
   it('formats quarter hours', () => {
     expect(decimalToTime(14.25)).toBe('14:15');
+  });
+
+  it('carries 60-minute rounding into the next hour', () => {
+    expect(decimalToTime(8.999)).toBe('9:00');
   });
 });
 
@@ -153,6 +164,12 @@ describe('fmtTime', () => {
   it('formats midnight', () => {
     expect(fmtTime(0)).toBe('12:00 AM');
   });
+
+  it('carries 60-minute rounding across hour and AM/PM boundaries', () => {
+    expect(fmtTime(8.999)).toBe('9:00 AM');
+    expect(fmtTime(11.999)).toBe('12:00 PM');
+    expect(fmtTime(23.999)).toBe('12:00 AM');
+  });
 });
 
 // ── fmtDayLength ────────────────────────────────────────────────────────
@@ -168,6 +185,10 @@ describe('fmtDayLength', () => {
 
   it('formats short day', () => {
     expect(fmtDayLength(8.25)).toBe('8h 15m');
+  });
+
+  it('carries 60-minute rounding into the next hour', () => {
+    expect(fmtDayLength(14.999)).toBe('15h 0m');
   });
 });
 

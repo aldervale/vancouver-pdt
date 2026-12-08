@@ -139,9 +139,7 @@ test.describe('Vancouver Pacific Time App', () => {
       for (const pill of await panel.locator('.mode-pill.pdt-pill').all()) {
         await expect(pill).toHaveText('PCT');
       }
-      if (name === 'I like sports' || name === 'I trade stocks') {
-        await expect(panel.getByRole('button', { name: 'Pacific Time (PCT)', exact: true })).toHaveAttribute('aria-pressed', 'true');
-      }
+      await expect(panel.getByRole('button', { name: 'Pacific Time (PCT)', exact: true })).toHaveAttribute('aria-pressed', 'true');
     }
   });
 
@@ -229,11 +227,11 @@ test.describe('Vancouver Pacific Time App', () => {
     await expect(sleepSlider).toHaveValue('23');
 
     await page.getByRole('button', { name: 'Later wake time', exact: true }).click();
-    await expect(wakeSlider).toHaveValue('8');
+    await expect(wakeSlider).toHaveValue('7.5');
     await page.getByRole('button', { name: 'Earlier wake time', exact: true }).click();
     await expect(wakeSlider).toHaveValue('7');
     await page.getByRole('button', { name: 'Earlier bedtime', exact: true }).click();
-    await expect(sleepSlider).toHaveValue('22');
+    await expect(sleepSlider).toHaveValue('22.5');
     await page.getByRole('button', { name: 'Later bedtime', exact: true }).click();
     await expect(sleepSlider).toHaveValue('23');
   });
@@ -281,46 +279,31 @@ test.describe('Vancouver Pacific Time App', () => {
     await expect(footer.getByRole('link', { name: 'SunCalc', exact: true })).toHaveAttribute('href', 'https://github.com/mourner/suncalc');
     await expect(footer.getByRole('link', { name: 'Source code & feedback', exact: true })).toBeVisible();
     await expect(footer.getByRole('link', { name: 'Data & methodology', exact: true })).toHaveAttribute(
-      'href', 'https://github.com/aldervale/vancouver-pdt/blob/c95707ca05e70df11800536572a05a76d77577a3/README.md#data--methodology'
+      'href', 'https://github.com/aldervale/vancouver-pdt/blob/master/README.md#data--methodology'
     );
   });
 
-  test('scenario groups and cards have explicit names and meaningful descriptions in the accessibility tree', async ({ page }) => {
+  test('scenario groups have explicit names and highlight locally across all four panels', async ({ page }) => {
     await expect(page.getByRole('group', { name: 'Compare time systems', exact: true })).toBeVisible();
-    for (const [persona, name] of [
+    for (const [persona, groupName] of [
       ['I like sports', 'Compare time systems for game times'],
+      ['I have a kid', 'Compare time systems for school mornings'],
+      ['I work a 9-to-5', 'Compare time systems for leaving work'],
       ['I trade stocks', 'Compare time systems for market opening'],
     ]) {
       await page.getByRole('button', { name: new RegExp(persona) }).click();
-      const group = page.getByRole('group', { name, exact: true });
+      const group = page.getByRole('group', { name: groupName, exact: true });
       await expect(group).toBeVisible();
-      expect(await group.ariaSnapshot()).toContain(`group "${name}"`);
-      for (const name of ['Pacific Time (PCT)', 'Old system', 'Permanent PST']) {
-        const control = group.getByRole('button', { name, exact: true });
-        await expect(control).toHaveAccessibleName(name);
+      expect(await group.ariaSnapshot()).toContain(`group "${groupName}"`);
+      for (const label of ['Pacific Time (PCT)', 'Old system', 'Permanent PST']) {
+        const control = group.getByRole('button', { name: label, exact: true });
+        await expect(control).toHaveAccessibleName(label);
         await control.focus();
         await page.keyboard.press('Space');
         await expect(control).toHaveAttribute('aria-pressed', 'true');
       }
-    }
-    for (const [persona, metric] of [
-      ['I have a kid', 'calendar days with sunrise after 8:30 AM'],
-      ['I work a 9-to-5', 'calendar days with sunset after 5 PM'],
-    ]) {
-      const toggle = page.getByRole('button', { name: new RegExp(persona) });
-      await toggle.click();
-      const panel = await controlledPanel(page, toggle);
-      for (const name of ['Pacific Time (UTC−7)', 'Old system (UTC−8 winter)', 'Permanent PST (UTC−8)']) {
-        const card = panel.getByRole('button', { name, exact: true });
-        await expect(card).toHaveAccessibleName(name);
-        await expect(card).toHaveAccessibleDescription(new RegExp(`^\\d+ ${metric.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
-        expect(await card.ariaSnapshot()).toContain(`button "${name}"`);
-        await card.focus();
-        await page.keyboard.press('Enter');
-        await expect(card).toHaveAttribute('aria-pressed', 'true');
-        await page.keyboard.press('Space');
-        await expect(card).toHaveAttribute('aria-pressed', 'true');
-      }
+      // Highlighting inside a panel should not silently change the top chart mode.
+      await expect(page.locator('.mode-toggle').getByRole('button', { name: 'Pacific Time (PCT)', exact: true })).toHaveAttribute('aria-pressed', 'true');
     }
   });
 
@@ -456,6 +439,7 @@ test.describe('Guided tour', () => {
     test(`Tab and Shift+Tab stay inside every tour step at ${viewport.width}×${viewport.height}`, async ({ page }) => {
       await page.setViewportSize(viewport);
       await page.goto('/', { waitUntil: 'domcontentloaded' });
+      await page.getByRole('button', { name: 'Take a quick tour', exact: true }).click();
       for (const title of ['Your schedule', 'Three scenarios', 'Your daylight', 'Your daily life']) {
         const dialog = page.getByRole('dialog', { name: title, exact: true });
         await expect(dialog).toBeVisible();
@@ -466,7 +450,6 @@ test.describe('Guided tour', () => {
         const next = dialog.locator('.driver-popover-next-btn');
         const controls = title === 'Your schedule' ? [close, skip, next] : [close, skip, back, next];
         await expect(close).toBeFocused();
-        // Multiple complete cycles catch Driver's own handler accidentally advancing twice.
         for (let cycle = 0; cycle < 2; cycle++) {
           for (const control of [...controls.slice(1), close]) {
             await page.keyboard.press('Tab');
@@ -477,7 +460,6 @@ test.describe('Guided tour', () => {
             await expect(control).toBeFocused();
           }
         }
-        // Programmatic focus cannot escape to highlighted or unrelated page controls either.
         await page.getByRole('button', { name: 'Earlier wake time', exact: true }).focus();
         await expect(close).toBeFocused();
         await next.click();
@@ -494,7 +476,6 @@ test.describe('Guided tour', () => {
   }
 
   test('every dismissal releases the focus trap and repeated replays restore launcher focus', async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem('vdt_tour_done', '1'));
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     const replay = page.getByRole('button', { name: 'Take a quick tour', exact: true });
     for (const dismissal of ['Close tour', 'Skip tour', 'Escape', 'Done']) {
@@ -516,8 +497,15 @@ test.describe('Guided tour', () => {
     }
   });
 
-  test('first visit is skippable, keeps the legacy dismissal key, and can be replayed', async ({ page }) => {
+  test('first visit stays calm and opt-in, and the tour is launchable and skippable', async ({ page }) => {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
+    const launch = page.getByRole('button', { name: 'Take a quick tour', exact: true });
+    await expect(launch).toBeVisible();
+    await page.waitForTimeout(500);
+    await expect(page.locator('.driver-popover')).toHaveCount(0);
+    await expect(page.locator('h1')).toBeInViewport();
+
+    await launch.click();
     await expect(page.locator('.driver-popover')).toBeVisible();
     await expect(page.locator('.driver-popover-title')).toHaveText('Your schedule');
     await expect(page.getByRole('button', { name: 'Skip tour', exact: true })).toBeVisible();
@@ -525,30 +513,13 @@ test.describe('Guided tour', () => {
     await page.getByRole('button', { name: 'Skip tour', exact: true }).click();
     await expect(page.locator('.driver-popover')).toHaveCount(0);
     expect(await page.evaluate(() => localStorage.getItem('vdt_tour_done'))).toBe('1');
-
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    await expect(page.getByRole('button', { name: 'Take a quick tour', exact: true })).toBeVisible();
-    // The automatic tour uses a delayed start. Observe past that delay on a returning visit.
-    await page.waitForTimeout(700);
-    await expect(page.locator('.driver-popover')).toHaveCount(0);
-    const replay = page.getByRole('button', { name: 'Take a quick tour', exact: true });
-    await replay.click();
-    await expect(page.locator('.driver-popover-title')).toHaveText('Your schedule');
-    await page.getByRole('button', { name: 'Skip tour', exact: true }).click();
-    await expect(page.locator('.driver-popover')).toHaveCount(0);
-    await expect(replay).toBeFocused();
-  });
-
-  test('the legacy completed-tour flag suppresses automatic onboarding', async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem('vdt_tour_done', '1'));
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await expect(page.getByRole('button', { name: 'Take a quick tour', exact: true })).toBeVisible();
-    await page.waitForTimeout(700);
-    await expect(page.locator('.driver-popover')).toHaveCount(0);
+    await expect(launch).toBeFocused();
   });
 
   test('the tour supports keyboard advancement, Escape dismissal, and restores replay focus', async ({ page }) => {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
+    const replay = page.getByRole('button', { name: 'Take a quick tour', exact: true });
+    await replay.click();
     await expect(page.locator('.driver-popover-title')).toHaveText('Your schedule');
     await pressTourKey(page, 'ArrowRight');
     await expect(page.locator('.driver-popover-title')).toHaveText('Three scenarios');
@@ -559,7 +530,6 @@ test.describe('Guided tour', () => {
     await expect(page.locator('.driver-overlay')).toHaveCount(0);
     expect(await page.evaluate(() => localStorage.getItem('vdt_tour_done'))).toBe('1');
 
-    const replay = page.getByRole('button', { name: 'Take a quick tour', exact: true });
     await replay.focus();
     await page.keyboard.press('Enter');
     await expect(page.locator('.driver-popover-title')).toHaveText('Your schedule');
@@ -567,11 +537,12 @@ test.describe('Guided tour', () => {
     await expect(page.locator('.driver-popover')).toHaveCount(0);
     await expect(replay).toBeFocused();
     await page.getByRole('button', { name: 'Later wake time', exact: true }).click();
-    await expect(page.getByLabel('Wake up', { exact: true })).toHaveValue('8');
+    await expect(page.getByLabel('Wake up', { exact: true })).toHaveValue('7.5');
   });
 
   test('Skip and Back retain readable text contrast on focus and hover', async ({ page }) => {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: 'Take a quick tour', exact: true }).click();
     await expect(page.locator('.driver-popover-title')).toHaveText('Your schedule');
     await page.getByRole('button', { name: 'Next', exact: true }).click();
     await expect(page.locator('.driver-popover-title')).toHaveText('Three scenarios');
@@ -583,7 +554,6 @@ test.describe('Guided tour', () => {
       await expect(button).toBeFocused();
       await expectReadableButtonContrast(button);
 
-      // Move focus elsewhere so the hover state is tested independently of :focus.
       await page.getByRole('button', { name: 'Close tour', exact: true }).focus();
       await button.hover();
       await expect(button).not.toBeFocused();
@@ -594,13 +564,8 @@ test.describe('Guided tour', () => {
     await expect(page.locator('.driver-popover')).toHaveCount(0);
   });
 
-  test('source-link navigation and browser history do not restart a dismissed tour', async ({ page }) => {
+  test('source-link navigation and browser history do not start the tour', async ({ page }) => {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('.driver-popover')).toBeVisible();
-    await page.getByRole('button', { name: 'Skip tour', exact: true }).click();
-    await expect(page.locator('.driver-popover')).toHaveCount(0);
-    expect(await page.evaluate(() => localStorage.getItem('vdt_tour_done'))).toBe('1');
-
     await page.getByRole('button', { name: 'Old system (clock changes)', exact: true }).click();
     await page.getByRole('link', { name: 'Heart-attack findings vary', exact: true }).click();
     await expect(page).toHaveURL(/#ref-heart$/);
@@ -608,42 +573,21 @@ test.describe('Guided tour', () => {
 
     await page.goBack();
     await expect(page).not.toHaveURL(/#ref-heart$/);
-    await page.waitForTimeout(700);
     await expect(page.locator('.driver-popover, .driver-overlay')).toHaveCount(0);
-    expect(await page.evaluate(() => localStorage.getItem('vdt_tour_done'))).toBe('1');
 
     await page.goForward();
     await expect(page).toHaveURL(/#ref-heart$/);
-    await page.waitForTimeout(700);
     await expect(page.locator('.driver-popover, .driver-overlay')).toHaveCount(0);
-    expect(await page.evaluate(() => localStorage.getItem('vdt_tour_done'))).toBe('1');
   });
 
-  test('blocked storage writes do not trap the tour or break the application', async ({ page }) => {
-    const errors: string[] = [];
-    page.on('pageerror', error => errors.push(error.message));
-    await page.addInitScript(() => {
-      Storage.prototype.setItem = () => { throw new DOMException('Storage is blocked', 'SecurityError'); };
-    });
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('.driver-popover')).toBeVisible();
-    await page.getByRole('button', { name: 'Skip tour', exact: true }).click();
-    await expect(page.locator('.driver-popover')).toHaveCount(0);
-    await page.getByRole('button', { name: 'Take a quick tour', exact: true }).click();
-    await expect(page.locator('.driver-popover')).toBeVisible();
-    await pressTourKey(page, 'Escape');
-    await expect(page.locator('.driver-popover')).toHaveCount(0);
-    await page.getByRole('button', { name: 'Later wake time', exact: true }).click();
-    await expect(page.getByLabel('Wake up', { exact: true })).toHaveValue('8');
-    expect(errors).toEqual([]);
-  });
-
-  for (const blocked of ['read', 'object'] as const) {
-    test(`blocked storage ${blocked} keeps the tour opt-in and the page usable`, async ({ page }) => {
+  for (const blocked of ['write', 'read', 'object'] as const) {
+    test(`blocked storage ${blocked} keeps the tour working and the page usable`, async ({ page }) => {
       const errors: string[] = [];
       page.on('pageerror', error => errors.push(error.message));
       await page.addInitScript(kind => {
-        if (kind === 'read') {
+        if (kind === 'write') {
+          Storage.prototype.setItem = () => { throw new DOMException('Storage is blocked', 'SecurityError'); };
+        } else if (kind === 'read') {
           Storage.prototype.getItem = () => { throw new DOMException('Storage is blocked', 'SecurityError'); };
         } else {
           Object.defineProperty(window, 'localStorage', {
@@ -655,14 +599,12 @@ test.describe('Guided tour', () => {
       await page.goto('/', { waitUntil: 'domcontentloaded' });
       const replay = page.getByRole('button', { name: 'Take a quick tour', exact: true });
       await expect(replay).toBeVisible();
-      await page.waitForTimeout(700);
-      await expect(page.locator('.driver-popover')).toHaveCount(0);
       await replay.click();
       await expect(page.locator('.driver-popover')).toBeVisible();
       await page.getByRole('button', { name: 'Skip tour', exact: true }).click();
       await expect(page.locator('.driver-popover')).toHaveCount(0);
       await page.getByRole('button', { name: 'Later wake time', exact: true }).click();
-      await expect(page.getByLabel('Wake up', { exact: true })).toHaveValue('8');
+      await expect(page.getByLabel('Wake up', { exact: true })).toHaveValue('7.5');
       expect(errors).toEqual([]);
     });
   }
@@ -671,6 +613,7 @@ test.describe('Guided tour', () => {
     test(`all tour steps and dismissal controls fit a ${viewport.width}×${viewport.height} viewport`, async ({ page }) => {
       await page.setViewportSize(viewport);
       await page.goto('/', { waitUntil: 'domcontentloaded' });
+      await page.getByRole('button', { name: 'Take a quick tour', exact: true }).click();
       const titles = ['Your schedule', 'Three scenarios', 'Your daylight', 'Your daily life'];
       for (const title of titles) {
         await expect(page.locator('.driver-popover-title')).toHaveText(title);

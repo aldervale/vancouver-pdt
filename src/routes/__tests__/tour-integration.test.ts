@@ -40,7 +40,7 @@ describe('real Driver tour focus lifecycle', () => {
     for (let attempt = 0; attempt < 2; attempt++) {
       replay.focus();
       await fireEvent.click(replay);
-      expect(screen.getByRole('dialog', { name: 'Your schedule' })).toBeInTheDocument();
+      expect(await screen.findByRole('dialog', { name: 'Your schedule' })).toBeInTheDocument();
       expect(frames.length).toBeGreaterThan(0);
       if (dismissal === 'Escape') await fireEvent.keyUp(window, { key: 'Escape' });
       else await fireEvent.click(screen.getByRole('button', { name: dismissal }));
@@ -61,6 +61,7 @@ describe('real Driver tour focus lifecycle', () => {
     const replay = screen.getByRole('button', { name: 'Take a quick tour' });
     replay.focus();
     await fireEvent.click(replay);
+    await screen.findByRole('dialog', { name: 'Your schedule' });
     for (const title of ['Your schedule', 'Three scenarios', 'Your daylight', 'Your daily life']) {
       await nextFrame();
       const dialog = screen.getByRole('dialog', { name: title });

@@ -17,7 +17,7 @@ for (const path of ['/', '/version', '/favicon.png', '/og.png', '/font-loader.js
   test(`security headers cover GET and HEAD ${path}`, async ({ request }) => {
     for (const method of ['GET', 'HEAD']) {
       const response = await request.fetch(path, { method });
-      expect(response.status()).toBe(path.includes('missing') || path === '/favicon.png' ? 404 : 200);
+      expect(response.status()).toBe(path.includes('missing') ? 404 : 200);
       expectSecurity(response);
       if (method === 'HEAD') expect((await response.body()).length).toBe(0);
       if (path === '/version') {

@@ -204,48 +204,36 @@ describe('References and footer', () => {
 
 
 describe('Accessible controls and disclosure panels', () => {
-  it('names the sports and market scenario toggle groups for their context', async () => {
-    render(Page);
+  it('names every panel scenario toggle group for its context and highlights locally without altering the main chart mode', async () => {
+    const { container } = render(Page);
     expect(screen.getByRole('group', { name: 'Compare time systems' })).toBeInTheDocument();
     for (const [persona, group] of [
       ['I like sports', 'Compare time systems for game times'],
+      ['I have a kid', 'Compare time systems for school mornings'],
+      ['I work a 9-to-5', 'Compare time systems for leaving work'],
       ['I trade stocks', 'Compare time systems for market opening'],
     ]) {
       await fireEvent.click(screen.getByRole('button', { name: new RegExp(persona) }));
-      expect(screen.getByRole('group', { name: group })).toHaveAccessibleName(group);
+      const groupEl = screen.getByRole('group', { name: group });
+      expect(groupEl).toHaveAccessibleName(group);
+      const pstBtn = Array.from(groupEl.querySelectorAll('button')).find(b => b.textContent?.trim() === 'Permanent PST')!;
+      await fireEvent.click(pstBtn);
+      expect(pstBtn).toHaveAttribute('aria-pressed', 'true');
+      // Main chart stays on PCT rather than mutating off-screen
+      expect(container.querySelector('.mode-toggle .mode-pdt')).toHaveAttribute('aria-pressed', 'true');
     }
   });
 
-  it.each(['I have a kid', 'I work a 9-to-5'])('%s gives each scenario card a concise name and metric description', async persona => {
-    const { container } = render(Page);
-    const toggle = screen.getByRole('button', { name: new RegExp(persona) });
-    await fireEvent.click(toggle);
-    const panel = container.querySelector(`[id="${toggle.getAttribute('aria-controls')}"]`)!;
-    const cards = Array.from(panel.querySelectorAll('.mode-switchable'));
-    const names = ['Pacific Time (UTC−7)', 'Old system (UTC−8 winter)', 'Permanent PST (UTC−8)'];
-    expect(cards).toHaveLength(3);
-    for (const [index, card] of cards.entries()) {
-      expect(card).toHaveAccessibleName(names[index]);
-      const count = card.querySelector('.context-big-number')!.textContent;
-      const metric = card.querySelector('.context-big-label')!.textContent;
-      expect(card).toHaveAccessibleDescription(`${count} ${metric}`);
-      await fireEvent.keyDown(card, { key: 'Enter' });
-      expect(card).toHaveAttribute('aria-pressed', 'true');
-      await fireEvent.keyDown(card, { key: ' ' });
-      expect(card).toHaveAttribute('aria-pressed', 'true');
-    }
-  });
-
-  it('preserves the four distinct stepper button names and actions', async () => {
+  it('preserves the four distinct stepper button names and half-hour actions', async () => {
     render(Page);
     const wake = screen.getByLabelText('Wake up') as HTMLInputElement;
     const sleep = screen.getByLabelText('Bedtime') as HTMLInputElement;
     await fireEvent.click(screen.getByRole('button', { name: 'Later wake time' }));
-    expect(wake.value).toBe('8');
+    expect(wake.value).toBe('7.5');
     await fireEvent.click(screen.getByRole('button', { name: 'Earlier wake time' }));
     expect(wake.value).toBe('7');
     await fireEvent.click(screen.getByRole('button', { name: 'Earlier bedtime' }));
-    expect(sleep.value).toBe('22');
+    expect(sleep.value).toBe('22.5');
     await fireEvent.click(screen.getByRole('button', { name: 'Later bedtime' }));
     expect(sleep.value).toBe('23');
   });
@@ -353,8 +341,15 @@ describe('Honest comparison labels', () => {
     expect(project).toBeInTheDocument();
     expect(project?.textContent?.trim()).toBeTruthy();
     const methodology = screen.getByRole('link', { name: 'Data & methodology' });
-    expect(methodology).toHaveAttribute('href', 'https://github.com/aldervale/vancouver-pdt/blob/c95707ca05e70df11800536572a05a76d77577a3/README.md#data--methodology');
+    expect(methodology).toHaveAttribute('href', 'https://github.com/aldervale/vancouver-pdt/blob/master/README.md#data--methodology');
     expect(methodology).toHaveAttribute('rel', 'noopener');
+  });
+
+  it('uses consistent 12-hour AM/PM formatting in the stats strip', () => {
+    const { container } = render(Page);
+    const numbers = Array.from(container.querySelectorAll('.stats-strip .stat-number')).map(el => el.textContent?.trim());
+    expect(numbers).toHaveLength(4);
+    for (const num of numbers) expect(num).toMatch(/^\d{1,2}:\d{2} (AM|PM)$/);
   });
 });
 
@@ -453,32 +448,33 @@ function simulateTourDestroyed(config = latestTourConfig()) {
 }
 
 describe('Guided tour lifecycle', () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-  });
+  async function launchTour() {
+    await fireEvent.click(screen.getByRole('button', { name: 'Take a quick tour' }));
+    await vi.waitFor(() => expect(mockDriver.instance.drive).toHaveBeenCalled());
+  }
 
-  it('starts once for a first visit and leaves the page undimmed', async () => {
+  it('stays opt-in on a first visit rather than hijacking scroll, and leaves the page undimmed when started', async () => {
+    vi.useFakeTimers();
     vi.mocked(localStorage.getItem).mockReturnValue(null);
     render(Page);
     await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(mockDriver.create).not.toHaveBeenCalled();
+    vi.useRealTimers();
+    await launchTour();
     expect(mockDriver.create).toHaveBeenCalledTimes(1);
-    expect(mockDriver.instance.drive).toHaveBeenCalledTimes(1);
     expect(latestTourConfig()).toMatchObject({ overlayOpacity: 0, showProgress: true });
     expect(latestTourConfig().steps).toHaveLength(4);
-    expect(localStorage.getItem).toHaveBeenCalledWith('vdt_tour_done');
   });
 
-  it('honors the legacy completed flag and exposes a manual replay', async () => {
+  it('exposes a manual launch button when the legacy completed flag is set', async () => {
     render(Page);
-    await act(() => vi.advanceTimersByTimeAsync(1000));
-    expect(mockDriver.create).not.toHaveBeenCalled();
-    await fireEvent.click(screen.getByRole('button', { name: 'Take a quick tour' }));
+    await launchTour();
     expect(mockDriver.instance.drive).toHaveBeenCalledTimes(1);
   });
 
   it('renders an explicit Skip tour control that destroys the active tour', async () => {
     render(Page);
-    await fireEvent.click(screen.getByRole('button', { name: 'Take a quick tour' }));
+    await launchTour();
     const config = latestTourConfig();
     const wrapper = document.createElement('div');
     const footer = document.createElement('div');
@@ -497,14 +493,11 @@ describe('Guided tour lifecycle', () => {
     expect(mockDriver.instance.destroy).toHaveBeenCalledTimes(1);
   });
 
-  it('manual replay cancels the pending automatic start and does not duplicate an active tour', async () => {
-    vi.mocked(localStorage.getItem).mockReturnValue(null);
+  it('does not duplicate an active tour on repeated clicks', async () => {
     render(Page);
-    const replay = screen.getByRole('button', { name: 'Take a quick tour' });
-    await fireEvent.click(replay);
+    await launchTour();
     mockDriver.instance.isActive.mockReturnValue(true);
-    await fireEvent.click(replay);
-    await act(() => vi.advanceTimersByTimeAsync(1000));
+    await fireEvent.click(screen.getByRole('button', { name: 'Take a quick tour' }));
     expect(mockDriver.create).toHaveBeenCalledTimes(1);
     expect(mockDriver.instance.drive).toHaveBeenCalledTimes(1);
   });
@@ -512,13 +505,13 @@ describe('Guided tour lifecycle', () => {
   it('respects reduced-motion preferences when starting the tour', async () => {
     vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true })));
     render(Page);
-    await fireEvent.click(screen.getByRole('button', { name: 'Take a quick tour' }));
+    await launchTour();
     expect(latestTourConfig().animate).toBe(false);
   });
 
   it('stores dismissal with the existing key', async () => {
     render(Page);
-    await fireEvent.click(screen.getByRole('button', { name: 'Take a quick tour' }));
+    await launchTour();
     simulateTourDestroyed();
     expect(localStorage.setItem).toHaveBeenCalledWith('vdt_tour_done', '1');
   });
@@ -527,13 +520,10 @@ describe('Guided tour lifecycle', () => {
     vi.mocked(localStorage.getItem).mockImplementation(() => { throw new Error('Storage denied'); });
     vi.mocked(localStorage.setItem).mockImplementation(() => { throw new Error('Storage full'); });
     expect(() => render(Page)).not.toThrow();
-    await act(() => vi.advanceTimersByTimeAsync(1000));
-    expect(mockDriver.create).not.toHaveBeenCalled();
-    await fireEvent.click(screen.getByRole('button', { name: 'Take a quick tour' }));
-    expect(mockDriver.instance.drive).toHaveBeenCalled();
+    await launchTour();
     expect(() => simulateTourDestroyed()).not.toThrow();
     await fireEvent.click(screen.getByRole('button', { name: 'Later wake time' }));
-    expect(screen.getByLabelText('Wake up')).toHaveValue('8');
+    expect(screen.getByLabelText('Wake up')).toHaveValue('7.5');
   });
 
   it('remains usable when access to the localStorage object itself is denied', async () => {
@@ -544,33 +534,25 @@ describe('Guided tour lifecycle', () => {
     });
     try {
       expect(() => render(Page)).not.toThrow();
-      await act(() => vi.advanceTimersByTimeAsync(1000));
-      await fireEvent.click(screen.getByRole('button', { name: 'Take a quick tour' }));
-      expect(mockDriver.instance.drive).toHaveBeenCalled();
+      await launchTour();
       expect(() => simulateTourDestroyed()).not.toThrow();
     } finally {
       if (descriptor) Object.defineProperty(window, 'localStorage', descriptor);
     }
   });
 
-  it('cancels delayed onboarding when the page unmounts', async () => {
-    vi.mocked(localStorage.getItem).mockReturnValue(null);
-    const { unmount } = render(Page);
-    unmount();
-    await act(() => vi.advanceTimersByTimeAsync(1000));
-    expect(mockDriver.create).not.toHaveBeenCalled();
-  });
-
   it('removes the exact resize listener and destroys an active tour on unmount', async () => {
     const addListener = vi.spyOn(window, 'addEventListener');
     const removeListener = vi.spyOn(window, 'removeEventListener');
     const { unmount } = render(Page);
-    await fireEvent.click(screen.getByRole('button', { name: 'Take a quick tour' }));
+    await launchTour();
     mockDriver.instance.isActive.mockReturnValue(true);
-    const resizeListener = addListener.mock.calls.find(([type]) => type === 'resize')?.[1];
-    expect(resizeListener).toBeDefined();
+    const resizeListeners = addListener.mock.calls.filter(([type]) => type === 'resize').map(([, fn]) => fn);
+    expect(resizeListeners.length).toBeGreaterThanOrEqual(2);
     unmount();
-    expect(removeListener).toHaveBeenCalledWith('resize', resizeListener);
+    for (const listener of resizeListeners) {
+      expect(removeListener).toHaveBeenCalledWith('resize', listener);
+    }
     expect(mockDriver.instance.destroy).toHaveBeenCalled();
     addListener.mockRestore();
     removeListener.mockRestore();
@@ -611,8 +593,8 @@ describe('Evidence and chart readability', () => {
     expect(school).not.toHaveTextContent('elementary schools start at 8:45 AM');
   });
 
-  it('labels 4 AM only when the sunrise curve passes 5 AM', async () => {
-    render(Page);
+  it('keeps a steady 4 AM–2 AM axis across every mode and syncs the legend swatch', async () => {
+    const { container } = render(Page);
     await act();
     const labelsFor = async (name: string) => {
       drawnText.length = 0;
@@ -621,18 +603,18 @@ describe('Evidence and chart readability', () => {
       return drawnText.map(label => label.text);
     };
 
-    for (const name of ['Pacific Time (PCT)', 'Old system (clock changes)']) {
+    for (const [name, expectedMode] of [
+      ['Pacific Time (PCT)', 'pdt'],
+      ['Old system (clock changes)', 'dst'],
+      ['Permanent PST', 'pst'],
+    ]) {
       const labels = await labelsFor(name);
+      expect(labels, name).toContain('4 AM');
       expect(labels, name).toContain('5 AM');
-      expect(labels, name).not.toContain('4 AM');
+      expect(labels, name).toContain('2 AM');
       expect(labels, name).not.toContain('3 AM');
+      expect(container.querySelector('.swatch-daylight')).toHaveAttribute('data-mode', expectedMode);
     }
-
-    const pst = await labelsFor('Permanent PST');
-    expect(pst).toContain('4 AM');
-    expect(pst).toContain('5 AM');
-    expect(pst).toContain('2 AM');
-    expect(pst).not.toContain('3 AM');
   });
 
   it.each(['Pacific Time (PCT)', 'Old system (clock changes)', 'Permanent PST'])(

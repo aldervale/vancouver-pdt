@@ -37,17 +37,22 @@ for (const width of [390, 1280]) {
     })).toBe(true);
     const original = await canvas.evaluate(element => (element as HTMLCanvasElement).toDataURL());
     await page.getByRole('button', { name: 'Later wake time', exact: true }).click();
-    await expect(page.getByLabel('Wake up', { exact: true })).toHaveValue('8');
+    await expect(page.getByLabel('Wake up', { exact: true })).toHaveValue('7.5');
     await expect.poll(() => canvas.evaluate(element => (element as HTMLCanvasElement).toDataURL())).not.toBe(original);
     await page.locator('.mode-toggle').getByRole('button', { name: 'Permanent PST', exact: true }).click();
     await expect(page.locator('.chart-subtitle')).toContainText('Permanent PST');
     await page.locator('#regional-clocks .clock-map-trigger').click();
     const map = page.locator('#regional-clocks-dialog');
     await expect(map).toBeVisible();
-    await map.locator('#clock-oct31').focus();
-    await page.keyboard.press('ArrowRight');
-    await expect(map.locator('#clock-nov1')).toBeChecked();
-    await expect(map.locator('.callout-washington .for-nov1').first()).toBeVisible();
+    if (width < 900) {
+      await map.locator('#clock-oct31').focus();
+      await page.keyboard.press('ArrowRight');
+      await expect(map.locator('#clock-nov1')).toBeChecked();
+      await expect(map.locator('.callout-washington .for-nov1').first()).toBeVisible();
+    } else {
+      await expect(map.locator('.callout-washington .for-oct31').first()).toBeVisible();
+      await expect(map.locator('.callout-washington .for-nov1').first()).toBeVisible();
+    }
     await page.keyboard.press('Escape');
     await expect(map).toBeHidden();
     await page.getByRole('button', { name: 'Take a quick tour' }).click();
